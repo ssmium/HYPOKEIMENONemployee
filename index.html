@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+
+<html lang="ko">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width,initial-scale=1" name="viewport"/>
+<title>직원 정보 폼 — Supabase 저장 + 관리자(이메일/비밀번호 로그인)</title>
+<style>
+    :root{font-family:system-ui,-apple-system,"Segoe UI","Noto Sans KR",Roboto,Arial}
+    body{margin:0;background:#f7f8fa;color:#222}
+    .wrap{max-width:1100px;margin:0 auto;padding:24px}
+    .title{font-size:22px;margin:0 0 16px;font-weight:800;display:flex;gap:12px;align-items:center;justify-content:space-between}
+    .rightBtns{display:flex;gap:8px;align-items:center}
+    .small{font-size:12px;color:#555}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+    .card{background:#fff;border:1px solid #e5e9ef;border-radius:12px;box-shadow:0 8px 20px rgba(20,30,50,0.06);overflow:hidden}
+    .card .hd{padding:14px 16px;border-bottom:1px solid #eef2f7;font-weight:700;display:flex;justify-content:space-between;align-items:center}
+    .card .bd{padding:16px}
+    label{display:block;font-size:13px;color:#444;margin-bottom:6px}
+    input[type="text"],input[type="date"],input[type="email"],input[type="password"],select{width:220px;max-width:220px;padding:8px 10px;border:1px solid #d6dbe0;border-radius:10px;font-size:14px;box-sizing:border-box}
+    .row{display:flex;gap:12px;flex-wrap:wrap}
+    .row>div{flex:0 0 auto}
+    .error{margin-top:10px;color:#c23;font-size:13px}
+    .actions{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}
+    button{padding:10px 14px;border-radius:10px;border:0;background:#0b72ff;color:#fff;font-weight:700;cursor:pointer}
+    button.ghost{background:#f1f4f8;color:#111;border:1px solid #d6dbe0}
+    .muted{color:#777}
+    table{width:100%;border-collapse:collapse}
+    th,td{border:1px solid #e5e9ef;padding:8px;font-size:13px;text-align:left}
+    th{background:#f6f8fb}
+    tr.clickable{cursor:pointer}
+    .count{font-size:12px;color:#555}
+    .danger{background:#ffeaea;color:#b10000;border:1px solid #f5c2c2}
+    section{display:none}
+    section.active{display:block}
+    .modal{position:fixed;inset:0;background:rgba(0,0,0,0.35);display:none;align-items:center;justify-content:center;z-index:50}
+    .modal .box{background:#fff;border-radius:12px;min-width:360px;max-width:90vw;border:1px solid #e5e9ef;box-shadow:0 20px 40px rgba(20,30,50,0.15)}
+    .modal .box .hd{padding:14px 16px;border-bottom:1px solid #eef2f7;font-weight:700}
+    .modal .box .bd{padding:16px}
+    .modal input{width:100%;max-width:100%}
+    .right{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+    .rowBetween{display:flex;justify-content:space-between;gap:12px;align-items:center}
+    .linkBtn{background:transparent;border:0;color:#0b72ff;cursor:pointer;padding:0;font-weight:700}
+  </style>
+<script defer="" src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+</head>
+<body>
+<div class="wrap">
+<div class="title">
+<span id="titleText">직원 정보 폼</span>
+<div class="rightBtns">
+<span class="small" id="whoami" style="display:none"></span>
+<button class="ghost" id="btnLogout" style="display:none">로그아웃</button>
+<button class="ghost" id="btnToAdmin">관리자</button>
+<button class="ghost" id="btnToUser" style="display:none">돌아가기</button>
+</div>
+</div>
+<!-- 사용자 뷰 -->
+<section class="active" id="userView">
+<div class="grid">
+<div class="card">
+<div class="hd">입력</div>
+<div class="bd">
+<form id="form" onsubmit="return false;">
+<div>
+<label>이름 *</label>
+<input autocomplete="off" id="name" placeholder="홍길동" type="text"/>
+</div>
+<div class="row" style="margin-top:10px">
+<div>
+<label>생년월일 *</label>
+<input id="birth" type="date"/>
+</div>
+<div>
+<label>부서 *</label>
+<select id="dept"><option value="">선택하세요</option><option>영업지원파트</option><option>영상기획파트</option><option>총무·비서파트</option><option>인사파트</option><option>신사업T/F파트</option><option>C&amp;C파트</option><option>세일즈파트</option><option>비서·총무파트</option><option>회계파트</option><option>사업운영팀</option><option>경영관리팀</option></select>
+</div>
+</div>
+<div class="row" style="margin-top:10px">
+<div>
+<label>휴대폰 번호 *</label>
+<input autocomplete="off" id="phone" placeholder="010-1234-5678" type="text"/>
+</div>
+<div>
+<label>주소 *</label>
+<input id="addr" placeholder="도로명 / 지번 / 상세주소" type="text"/>
+</div>
+</div>
+<div style="margin-top:10px">
+<label>메모(비고)</label>
+<input id="note" placeholder="내부 참고 메모" type="text"/>
+</div>
+<div class="error" id="error" style="display:none"></div>
+<div class="actions">
+<button id="saveServer" type="button">서버 저장 (upsert)</button>
+<button class="ghost" id="clear" type="button">초기화</button>
+</div>
+</form>
+</div>
+</div>
+<div class="card">
+<div class="hd">미리보기</div>
+<div class="bd preview" id="preview">
+<div class="field"><div>이름</div><div class="kv" id="pv_name">—</div></div>
+<div class="field"><div>생년월일</div><div class="kv" id="pv_birth">—</div></div>
+<div class="field"><div>부서</div><div class="kv" id="pv_dept">—</div></div>
+<div class="field"><div>휴대폰</div><div class="kv" id="pv_phone">—</div></div>
+<div class="field"><div>주소</div><div class="kv" id="pv_addr">—</div></div>
+<div class="field"><div>메모</div><div class="kv" id="pv_note">—</div></div>
+</div>
+</div>
+</div>
+</section>
+<!-- 관리자 뷰 -->
+<section id="adminView"></section>
+</div>
+<!-- Auth 모달: 이메일/비밀번호 로그인 & 회원가입 -->
+<div class="modal" id="authModal">
+<div class="box">
+<div class="hd">관리자 로그인</div>
+<div class="bd">
+<div class="rowBetween">
+<label class="muted">이메일/비밀번호로 로그인</label>
+<button class="linkBtn" id="toggleAuthMode" type="button">회원가입</button>
+</div>
+<div style="margin-top:6px">
+<label>이메일</label>
+<input autocomplete="email" id="authEmail" placeholder="you@example.com" type="email"/>
+</div>
+<div style="margin-top:10px">
+<label>비밀번호</label>
+<input autocomplete="current-password" id="authPassword" placeholder="8자 이상" type="password"/>
+</div>
+<div class="error" id="authErr" style="display:none"></div>
+<div class="right">
+<button class="ghost" id="authCancel" type="button">취소</button>
+<button id="authOk" type="button">로그인</button>
+</div>
+<p class="muted small" style="margin-top:8px">※ 최초 이용 시 '회원가입'을 눌러 계정 생성 후 로그인하세요.</p>
+</div>
+</div>
+</div>
+<script>
+    const $ = (id) => document.getElementById(id);
+    const fields = { name: $('name'), birth: $('birth'), dept: $('dept'), phone: $('phone'), addr: $('addr'), note: $('note') };
+    const pv = { name: $('pv_name'), birth: $('pv_birth'), dept: $('pv_dept'), phone: $('pv_phone'), addr: $('pv_addr'), note: $('pv_note') };
+    const err = $('error');
+
+    // ====== Supabase 설정 (사용자가 준 프로젝트/키 그대로) ======
+    const DEFAULTS = {
+      url: "https://zafpefocbjhyyqxzdfpt.supabase.co",
+      key: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InphZnBlZm9jYmpoeXlxeHpkZnB0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTgxNjIxODYsImV4cCI6MjA3MzczODE4Nn0.-g_DaA4cr6GVv4aWfWmq0wAWvo72ciI8DL2TAlx9Hyc",
+      table: "employees",
+      pk: "phone"
+    };
+    // 관리자 진입 시 매번 재인증 강제 (세션이 남아 있어도 모달을 띄움)
+    const REQUIRE_RELOGIN = true;
+    function getSupabase(){
+      const sdk=(globalThis.supabase||globalThis.Supabase);
+      if(!sdk||!sdk.createClient) throw new Error('Supabase SDK 로드 실패');
+      return sdk.createClient(DEFAULTS.url, DEFAULTS.key);
+    }
+
+    // ====== 공통 유틸 ======
+    function escapeHtml(str){ return String(str ?? '').replace(/[&<>\"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;', "'":'&#39;'}[s])); }
+    function normalizePhone(v){ const d=String(v||'').replace(/\D/g,''); if(/^01[016789]/.test(d)){const h=d.slice(0,3); const m=d.length===10?d.slice(3,6):d.slice(3,7); const t=d.slice(3+m.length); return [h,m,t].filter(Boolean).join('-');} return v; }
+    function updatePreview(){ pv.name.textContent=escapeHtml(fields.name.value.trim())||'—'; pv.birth.textContent=escapeHtml(fields.birth.value)||'—'; pv.dept.textContent=escapeHtml(fields.dept.value)||'—'; pv.phone.textContent=escapeHtml(normalizePhone(fields.phone.value))||'—'; pv.addr.textContent=escapeHtml(fields.addr.value.trim())||'—'; pv.note.textContent=escapeHtml(fields.note.value.trim())||'—'; }
+    function showErr(m){ err.textContent=m; err.style.display='block'; return false; }
+    function validate(){ err.style.display='none'; const pat=/^(01[016789])[- ]?(\d{3,4})[- ]?(\d{4})$/; if(!fields.name.value.trim()) return showErr('이름을 입력하세요.'); if(!fields.birth.value.trim()) return showErr('생년월일을 선택하세요.'); if(!fields.dept.value.trim()) return showErr('부서를 선택하세요.'); if(!pat.test(normalizePhone(fields.phone.value))) return showErr('휴대폰 형식이 올바르지 않습니다.'); if(!fields.addr.value.trim()) return showErr('주소를 입력하세요.'); return true; }
+    function currentFormData(){ return { name:fields.name.value.trim(), birthdate:fields.birth.value, department:fields.dept.value, phone:normalizePhone(fields.phone.value), address:fields.addr.value.trim(), note:fields.note.value.trim(), updated_at:new Date().toISOString() }; }
+    function fillForm(rec){ fields.name.value=rec.name||''; fields.birth.value=rec.birthdate||''; fields.dept.value=rec.department||''; fields.phone.value=rec.phone||''; fields.addr.value=rec.address||''; fields.note.value=rec.note||''; updatePreview(); showUser(); }
+
+    // ====== 뷰 전환 ======
+    function showUser(){
+      $('userView').classList.add('active');
+      $('adminView').classList.remove('active');
+      $('adminView').innerHTML=''; // 떠난 뒤 DOM 제거 (보안)
+      $('btnToAdmin').style.display='';
+      $('btnToUser').style.display='none';
+      $('titleText').textContent='직원 정보 폼';
+      location.hash='#user';
+      window.scrollTo({top:0,behavior:'smooth'});
+    }
+    function mountAdmin(userEmail){
+      $('adminView').innerHTML = `
+        <div class="card" id="adminList" style="margin-top:16px">
+          <div class="hd">
+            <span>서버 데이터 목록</span>
+            <span class="small muted">로그인: ${escapeHtml(userEmail||'')}</span>
+            <span class="count" id="serverCount">0건</span>
+          </div>
+          <div class="bd">
+            <div class="row">
+              <div>
+                <label class="muted">검색 (이름/부서/전화)</label>
+                <input id="q" type="text" placeholder="예: 영업  또는  010-1234">
+              </div>
+              <div style="align-self:flex-end">
+                <button id="fetchRows" type="button">서버 목록 불러오기</button>
+              </div>
+            </div>
+            <div style="overflow:auto; margin-top:12px">
+              <table id="serverTable" style="display:none">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>이름</th>
+                    <th>생년월일</th>
+                    <th>부서</th>
+                    <th>휴대폰</th>
+                    <th>주소</th>
+                    <th>메모</th>
+                    <th>업데이트</th>
+                    <th>삭제</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+              <p class="muted" id="hintRowClick" style="display:none;margin-top:6px">행을 클릭하면 위 입력 폼에 불러와집니다.</p>
+            </div>
+          </div>
+        </div>`;
+      $('userView').classList.remove('active');
+      $('adminView').classList.add('active');
+      $('btnToAdmin').style.display='none';
+      $('btnToUser').style.display='';
+      $('titleText').textContent='관리자 — 서버 데이터 목록';
+      $('fetchRows').addEventListener('click', fetchRows);
+      $('q').addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); fetchRows(); }});
+      location.hash='#admin';
+      fetchRows();
+      window.scrollTo({top:0,behavior:'smooth'});
+    }
+
+    // ====== Auth 제어 ======
+    const authModal=$('authModal');
+    const authEmail=$('authEmail');
+    const authPassword=$('authPassword');
+    const authErr=$('authErr');
+    let isSignup=false;
+
+    function openAuth(){
+      authErr.style.display='none';
+      $('toggleAuthMode').textContent = isSignup ? '로그인' : '회원가입';
+      $('authOk').textContent = isSignup ? '회원가입' : '로그인';
+      authEmail.value='';
+      authPassword.value='';
+      authModal.style.display='flex';
+      authEmail.focus();
+    }
+    function closeAuth(){ authModal.style.display='none'; }
+
+    async function getSessionUser(){
+      const sb=getSupabase();
+      const { data: { session } } = await sb.auth.getSession();
+      return session?.user || null;
+    }
+
+    async function guardToAdmin(){
+      try{
+        const sb = getSupabase();
+        if (REQUIRE_RELOGIN) {
+          // 남아있는 세션이 있더라도 관리자로 들어갈 때는 매번 재로그인 요구
+          try { await sb.auth.signOut(); } catch(e) { /* ignore */ }
+          updateWhoAmI(null);
+          openAuth();
+          return;
+        }
+        const user = await getSessionUser();
+        if (user) { mountAdmin(user.email||''); return; }
+        openAuth();
+      }catch(e){
+        alert('오류: ' + (e.message||e));
+      }
+    }
+
+    async function doAuth(){
+      const sb=getSupabase();
+      authErr.style.display='none';
+      const email=(authEmail.value||'').trim();
+      const password=authPassword.value||'';
+      if(!email){ authErr.textContent='이메일을 입력하세요.'; authErr.style.display='block'; return; }
+      if(!password || password.length<8){ authErr.textContent='비밀번호는 8자 이상이어야 합니다.'; authErr.style.display='block'; return; }
+      try{
+        $('authOk').disabled=true;
+        if(isSignup){
+          const { error } = await sb.auth.signUp({ email, password });
+          if(error) throw error;
+          alert('회원가입 완료. 이제 로그인해 주세요.');
+          isSignup=false;
+          $('toggleAuthMode').textContent='회원가입';
+          $('authOk').textContent='로그인';
+          return;
+        }else{
+          const { data, error } = await sb.auth.signInWithPassword({ email, password });
+          if(error) throw error;
+          closeAuth();
+          const user = data?.user || (await getSessionUser());
+          if(user){
+            updateWhoAmI(user.email);
+            mountAdmin(user.email||'');
+          }else{
+            alert('로그인 세션을 확인할 수 없습니다.');
+          }
+        }
+      }catch(e){
+        authErr.textContent = '인증 실패: ' + (e.message||e);
+        authErr.style.display='block';
+      }finally{
+        $('authOk').disabled=false;
+      }
+    }
+
+    async function signOut(){
+      try{
+        const sb=getSupabase();
+        await sb.auth.signOut();
+      }catch(e){ /* ignore */ }
+      updateWhoAmI(null);
+      showUser();
+    }
+
+    function updateWhoAmI(email){
+      const who=$('whoami');
+      const btnLogout=$('btnLogout');
+      if(email){
+        who.textContent = '로그인: ' + email;
+        who.style.display='inline';
+        btnLogout.style.display='inline-block';
+      }else{
+        who.textContent='';
+        who.style.display='none';
+        btnLogout.style.display='none';
+      }
+    }
+
+    // ====== 서버 CRUD ======
+    async function saveServer(){ try{ if(!validate()) return; const sb=getSupabase(); const res=await sb.from(DEFAULTS.table).upsert(currentFormData(),{onConflict:DEFAULTS.pk}); if(res.error) throw res.error; alert('서버 저장 완료'); }catch(e){ showErr('서버 저장 실패: '+(e.message||e)); console.error(e); } }
+    async function fetchRows(){ try{ const sb=getSupabase(); const q=$('q').value?.trim()||''; let query=sb.from(DEFAULTS.table).select('name,birthdate,department,phone,address,note,updated_at').order('updated_at',{ascending:false}).limit(1000); if(q){ const like='%'+q+'%'; query=query.or(`name.ilike.${like},department.ilike.${like},phone.ilike.${like}`); } const {data,error}=await query; if(error) throw error; renderRows(data||[]); }catch(e){ showErr('목록 불러오기 실패: '+(e.message||e)); console.error(e); } }
+    async function deleteRow(phone){ if(!confirm('정말 삭제할까요?')) return; try{ const sb=getSupabase(); const {error}=await sb.from(DEFAULTS.table).delete().eq(DEFAULTS.pk,phone); if(error) throw error; await fetchRows(); }catch(e){ showErr('삭제 실패: '+(e.message||e)); } }
+    function renderRows(rows){ const table=$('serverTable'); const tbody=table.querySelector('tbody'); $('serverCount').textContent=(rows.length||0)+'건'; tbody.innerHTML=''; rows.forEach((r,i)=>{ const tr=document.createElement('tr'); tr.className='clickable'; tr.innerHTML=`<td>${i+1}</td><td>${escapeHtml(r.name||'')}</td><td>${escapeHtml(r.birthdate||'')}</td><td>${escapeHtml(r.department||'')}</td><td>${escapeHtml(r.phone||'')}</td><td>${escapeHtml(r.address||'')}</td><td>${escapeHtml(r.note||'')}</td><td>${r.updated_at?new Date(r.updated_at).toLocaleString():''}</td><td><button class="ghost danger" data-del="${r.phone}">삭제</button></td>`; tr.addEventListener('click',ev=>{ if(ev.target && ev.target.matches('button[data-del]')) return; fillForm(r); }); tbody.appendChild(tr); }); tbody.querySelectorAll('button[data-del]').forEach(btn=>{ btn.addEventListener('click',e=>deleteRow(e.target.getAttribute('data-del'))); }); $('hintRowClick').style.display=rows.length?'block':'none'; table.style.display=rows.length?'table':'none'; }
+
+    // ====== 초기 바인딩 ======
+    $('btnToAdmin').addEventListener('click', guardToAdmin);
+    $('btnToUser').addEventListener('click', showUser);
+    $('btnLogout').addEventListener('click', signOut);
+    $('saveServer').addEventListener('click', saveServer);
+    $('clear').addEventListener('click', ()=>{ Object.values(fields).forEach(el=>el.value=''); updatePreview(); });
+
+    // Auth modal controls
+    $('authCancel').addEventListener('click', closeAuth);
+    $('authOk').addEventListener('click', doAuth);
+    $('toggleAuthMode').addEventListener('click', ()=>{
+      isSignup = !isSignup;
+      $('toggleAuthMode').textContent = isSignup ? '로그인' : '회원가입';
+      $('authOk').textContent = isSignup ? '회원가입' : '로그인';
+      authErr.style.display='none';
+    });
+    authPassword.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); $('authOk').click(); }});
+
+    // ====== 첫 로드: 세션 표시만 (자동 로그인 금지) ======
+    (async () => {
+      try {
+        const sb = getSupabase();
+        if (typeof REQUIRE_RELOGIN !== 'undefined' && REQUIRE_RELOGIN) {
+          try { await sb.auth.signOut(); } catch(e) {}
+          updateWhoAmI(null);
+        } else {
+          const user = await getSessionUser();
+          updateWhoAmI(user?.email || null);
+        }
+      } catch (e) { /* ignore */ }
+    })();
+// 프리뷰 업데이트 바인딩
+    Object.values(fields).forEach(el=>{
+      el.addEventListener('input', ()=>{ updatePreview(); err.style.display='none'; });
+      el.addEventListener('change', ()=>{ updatePreview(); err.style.display='none'; });
+    });
+    updatePreview();
+  </script>
+</body>
+</html>
